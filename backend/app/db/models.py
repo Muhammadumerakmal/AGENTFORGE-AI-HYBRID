@@ -124,11 +124,21 @@ class Job(Base):
             ["document_id", "owner_id"], ["documents.id", "documents.owner_id"], ondelete="CASCADE"
         ),
         Index("ix_jobs_owner_document", "owner_id", "document_id"),
+        Index("ux_jobs_owner_idempotency", "owner_id", "idempotency_key", unique=True),
     )
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     document_id: Mapped[UUID]
     owner_id: Mapped[UUID]
     state: Mapped[str] = mapped_column(String(24), default="queued")
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    attempts: Mapped[int] = mapped_column(default=0, server_default="0")
+    max_attempts: Mapped[int] = mapped_column(default=3, server_default="3")
+    available_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    lease_token: Mapped[UUID | None] = mapped_column(nullable=True)
+    failure_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     expires_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=expires, index=True

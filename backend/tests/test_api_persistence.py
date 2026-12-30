@@ -6,6 +6,7 @@ Set TEST_DATABASE_URL to exercise a dedicated PostgreSQL test instance.
 import json
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -27,6 +28,7 @@ from app.config import Settings
 from app.db.models import Conversation, DeletionTask, Document, DocumentChunk, Job, Message, now
 from app.db.session import get_db
 from app.ingestion.chunks import ChunkConflict, persist_document_chunks
+from app.ingestion.jobs import LeaseLost, claim_next, fail_lease
 from app.main import app
 from app.retention import ExternalDeletionError, expire_records, retry_external_deletions
 
@@ -110,6 +112,99 @@ def system(monkeypatch):
 
 def bearer(token):
     return {"Authorization": f"Bearer {token}"}
+
+
+def test_postgres_atomic_claim_expiration_fencing_and_retry(system):
+    client, token, user_a, _, engine, _ = system
+    if engine.dialect.name != "postgresql":
+        pytest.skip("Atomic worker claims require real PostgreSQL")
+    document = client.post(
+        "/v1/documents", json={"filename": "queue.txt"}, headers=bearer(token())
+    ).json()
+    with Session(engine) as session:
+        job = Job(
+            document_id=UUID(document["id"]),
+            owner_id=user_a,
+            idempotency_key="synthetic-queue-key",
+            max_attempts=2,
+        )
+        session.add(job)
+        session.commit()
+        job_id = job.id
+
+    def claim():
+        with Session(engine) as session:
+            return claim_next(session, lease_seconds=120)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        claims = list(executor.map(lambda _: claim(), range(2)))
+    active = [lease for lease in claims if lease is not None]
+    assert len(active) == 1
+    first = active[0]
+    with Session(engine) as session:
+        job = session.get(Job, job_id)
+        job.lease_expires_at = now() - timedelta(seconds=1)
+        session.commit()
+    second = claim()
+    assert second and second.attempts == 2 and second.token != first.token
+    with Session(engine) as session, pytest.raises(LeaseLost):
+        fail_lease(session, first, code="provider_timeout", retryable=True)
+    with Session(engine) as session:
+        assert fail_lease(session, second, code="provider_timeout", retryable=True) == "failed"
+    with Session(engine) as session:
+        assert session.get(Job, job_id).failure_code == "provider_timeout"
+
+
+def test_postgres_retry_backoff_and_terminal_failure(system):
+    client, token, user_a, _, engine, _ = system
+    if engine.dialect.name != "postgresql":
+        pytest.skip("Atomic worker claims require real PostgreSQL")
+    document = client.post(
+        "/v1/documents", json={"filename": "retry.txt"}, headers=bearer(token())
+    ).json()
+    with Session(engine) as session:
+        job = Job(document_id=UUID(document["id"]), owner_id=user_a, max_attempts=2)
+        session.add(job)
+        session.commit()
+        job_id = job.id
+    with Session(engine) as session:
+        first = claim_next(session)
+    with Session(engine) as session:
+        assert fail_lease(session, first, code="provider_timeout", retryable=True) == "queued"
+    with Session(engine) as session:
+        assert claim_next(session) is None
+    with Session(engine) as session:
+        session.get(Job, job_id).available_at = now() - timedelta(seconds=1)
+        session.commit()
+    with Session(engine) as session:
+        second = claim_next(session)
+    assert second.attempts == 2
+    with Session(engine) as session:
+        assert fail_lease(session, second, code="invalid_document", retryable=False) == "failed"
+
+
+def test_postgres_job_idempotency_keys_are_owner_scoped(system):
+    client, token, user_a, user_b, engine, _ = system
+    if engine.dialect.name != "postgresql":
+        pytest.skip("Idempotency constraint requires PostgreSQL integration")
+    a1 = client.post(
+        "/v1/documents", json={"filename": "one.txt"}, headers=bearer(token(user_a))
+    ).json()["id"]
+    a2 = client.post(
+        "/v1/documents", json={"filename": "two.txt"}, headers=bearer(token(user_a))
+    ).json()["id"]
+    b1 = client.post(
+        "/v1/documents", json={"filename": "three.txt"}, headers=bearer(token(user_b))
+    ).json()["id"]
+    with Session(engine) as session:
+        session.add(Job(document_id=UUID(a1), owner_id=user_a, idempotency_key="repeat"))
+        session.commit()
+        session.add(Job(document_id=UUID(a2), owner_id=user_a, idempotency_key="repeat"))
+        with pytest.raises(IntegrityError):
+            session.commit()
+        session.rollback()
+        session.add(Job(document_id=UUID(b1), owner_id=user_b, idempotency_key="repeat"))
+        session.commit()
 
 
 def test_owned_chunk_persistence_is_atomic_and_idempotent(system):

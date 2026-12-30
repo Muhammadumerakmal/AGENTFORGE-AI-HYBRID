@@ -87,19 +87,7 @@ class IndexedChunk:
     values: list[float]
 
 
-async def upsert_chunks(
-    client: httpx.AsyncClient,
-    *,
-    index_host: str,
-    api_key: str,
-    owner_id: UUID,
-    chunks: list[IndexedChunk],
-) -> int:
-    """Upsert a bounded batch in a server-derived owner namespace.
-
-    Caller must authorize each chunk against PostgreSQL before calling this function.
-    A successful upsert is not proof that records are query-visible yet.
-    """
+def _index_root(index_host: str) -> str:
     host = urlsplit(index_host)
     if (
         host.scheme != "https"
@@ -113,6 +101,23 @@ async def upsert_chunks(
         or host.fragment
     ):
         raise ValueError("Invalid Pinecone index host")
+    return index_host.rstrip("/")
+
+
+async def upsert_chunks(
+    client: httpx.AsyncClient,
+    *,
+    index_host: str,
+    api_key: str,
+    owner_id: UUID,
+    chunks: list[IndexedChunk],
+) -> int:
+    """Upsert a bounded batch in a server-derived owner namespace.
+
+    Caller must authorize each chunk against PostgreSQL before calling this function.
+    A successful upsert is not proof that records are query-visible yet.
+    """
+    root = _index_root(index_host)
     if not api_key or not isinstance(owner_id, UUID) or not 1 <= len(chunks) <= 100:
         raise ValueError("Invalid Pinecone upsert input")
     vectors = [
@@ -125,7 +130,7 @@ async def upsert_chunks(
     ]
     result = await _post(
         client,
-        index_host.rstrip("/") + "/vectors/upsert",
+        root + "/vectors/upsert",
         headers={"Api-Key": api_key, "X-Pinecone-Api-Version": PINECONE_API_VERSION},
         payload={"namespace": f"owner-{owner_id}", "vectors": vectors},
     )
@@ -133,3 +138,33 @@ async def upsert_chunks(
     if isinstance(count, bool) or not isinstance(count, int) or count != len(chunks):
         raise ProviderError("provider_response")
     return count
+
+
+async def delete_document_vectors(
+    client: httpx.AsyncClient,
+    *,
+    index_host: str,
+    api_key: str,
+    owner_id: UUID,
+    document_id: UUID,
+) -> None:
+    """Request deletion of one owner's document vectors; visibility may lag.
+
+    The caller must authorize the owner/document association and reconcile
+    eventual consistency and any racing workers before declaring deletion done.
+    """
+    root = _index_root(index_host)
+    if not api_key or not isinstance(owner_id, UUID) or not isinstance(document_id, UUID):
+        raise ValueError("Invalid Pinecone deletion input")
+    await _post(
+        client,
+        root + "/vectors/delete",
+        headers={"Api-Key": api_key, "X-Pinecone-Api-Version": PINECONE_API_VERSION},
+        payload={
+            "namespace": f"owner-{owner_id}",
+            "filter": {
+                "document_id": {"$eq": str(document_id)},
+                "owner_id": {"$eq": str(owner_id)},
+            },
+        },
+    )

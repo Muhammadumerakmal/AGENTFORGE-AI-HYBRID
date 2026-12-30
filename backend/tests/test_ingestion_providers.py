@@ -11,6 +11,7 @@ from app.ingestion.providers import (
     EMBEDDING_DIMENSIONS,
     IndexedChunk,
     ProviderError,
+    delete_document_vectors,
     embed_document,
     upsert_chunks,
 )
@@ -114,5 +115,31 @@ def test_pinecone_timeout_is_sanitized():
                     owner_id=uuid4(),
                     chunks=[IndexedChunk(uuid4(), uuid4(), [0.0] * 768)],
                 )
+
+    asyncio.run(run())
+
+
+def test_pinecone_delete_is_scoped_to_owner_and_document():
+    owner, document = uuid4(), uuid4()
+
+    def handler(request):
+        assert request.url.path == "/vectors/delete"
+        payload = json.loads(request.content)
+        assert payload["namespace"] == f"owner-{owner}"
+        assert payload["filter"] == {
+            "owner_id": {"$eq": str(owner)},
+            "document_id": {"$eq": str(document)},
+        }
+        return httpx.Response(200, json={})
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            await delete_document_vectors(
+                client,
+                index_host="https://example.pinecone.io",
+                api_key="synthetic-key",
+                owner_id=owner,
+                document_id=document,
+            )
 
     asyncio.run(run())
