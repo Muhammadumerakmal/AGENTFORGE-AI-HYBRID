@@ -1,4 +1,4 @@
-﻿# Agentic Hybrid RAG Platform Specification
+# Agentic Hybrid RAG Platform Specification
 
 Status: Draft for review. Requirements marked **M** are mandatory; **O** denotes an optional enhancement. Thresholds below are initial acceptance targets, subject to the unresolved questions at the end.
 
@@ -12,15 +12,15 @@ Primary personas: a knowledge user uploading and querying documents; an operator
 
 **M:** A user signs in, uploads a supported document, sees its processing status, asks a question, and receives an answer with citations or an explicit insufficient-evidence response. An operator can inspect failures and traces. An evaluator can run a repeatable evaluation set and view results. A controlled agent may use an approved MCP tool when required.
 
-**M:** Initial document formats, file-size limits, authentication mechanism, supported account model, and retention periods require decisions before implementation. Unsupported formats must be rejected clearly.
+**M:** The initial upload format is UTF-8 text up to 1,000,000 bytes; unsupported formats must be rejected clearly. Support individually authenticated users and enforce a 90-day maximum retention from creation.
 
-**O:** Streaming responses, document deletion, and additional document formats may be added after the mandatory workflow works.
+**M:** Support user-requested deletion. **O:** Streaming responses and additional document formats may be added after the mandatory workflow works.
 
 Out of scope for the initial release: model training, unrestricted autonomous actions, public tool execution, and enterprise administration features.
 
 ## 3. Functional requirements
 
-- **FR-01 (M):** Authenticate protected requests and prevent access to another user's documents and results; the authentication mechanism remains undecided.
+- **FR-01 (M):** Authenticate protected requests and prevent access to another user's documents and results; use Supabase Auth with verified user sessions.
 - **FR-02 (M):** Accept only configured file types and limits; return actionable validation errors for rejected uploads.
 - **FR-03 (M):** Persist each accepted document's owner, processing status and failure reason, and expose status to its owner.
 - **FR-04 (M):** Extract, chunk, embed and index supported documents; each indexed chunk retains document and citation provenance.
@@ -54,7 +54,7 @@ Out of scope for the initial release: model training, unrestricted autonomous ac
 
 ## 6. Constraints and dependencies
 
-The frontend is Next.js and TypeScript; the backend is Python and FastAPI, managed with uv. Frontend and backend deploy independently on Vercel Hobby. Pinecone supplies vector storage; Google Gemini supplies generation and embeddings; Gemini access uses an API key. LangGraph, LangSmith, RAGAS and MCP are required. Docker is prohibited. External persistent storage, job handling, lexical retrieval, reranking and user authentication are not yet selected.
+The frontend is Next.js and TypeScript; the backend is Python and FastAPI, managed with uv. Frontend and backend deploy independently on Vercel Hobby. Pinecone supplies vector storage; Google Gemini supplies generation and embeddings; Gemini access uses an API key. LangGraph, LangSmith, RAGAS and MCP are required. Docker is prohibited. Supabase Auth and Neon PostgreSQL are selected; private object storage is proposed as Supabase Storage. Job handling and provider compatibility still require verification.
 
 Vercel function duration, payload, memory and deployment limits, and provider quotas, pricing and model availability must be verified against current documentation during planning and deployment. Large uploads or long-running ingestion must be rejected or handled through a durable design within the selected limits. Service accounts and provider access are dependencies; the platform must expose actionable errors when unavailable.
 
@@ -66,6 +66,16 @@ Risks include free-tier quotas and cost, inaccurate citations or evaluation judg
 
 ## 8. Consistency review and unresolved decisions
 
-The confirmed Gemini API key authenticates the application to Gemini; it does not by itself identify end users. User authentication and authorization therefore need a separate decision. Persistent document storage, metadata, job execution and lexical search are necessary but not selected. Citation granularity depends on document parsing. The required reranking method and MCP use case remain open. Free-tier compatibility and realistic latency, quality, coverage and cost targets cannot be guaranteed until providers, workload and datasets are assessed.
+The confirmed Gemini API key authenticates the application to Gemini; it does not by itself identify end users. User authentication and authorization therefore use a separate Supabase Auth decision. Persistence uses PostgreSQL; private object storage, durable job execution and lexical retrieval require implementation and live verification. Citation granularity depends on document parsing. The required reranking method and MCP use case remain open. Free-tier compatibility and realistic latency, quality, coverage and cost targets cannot be guaranteed until providers, workload and datasets are assessed.
 
-Questions for review: (1) Is this single-user or multi-user, and what login method is acceptable? (2) Which file formats and maximum sizes are required? (3) Which MCP tool and use case are mandatory? (4) What data retention and privacy rules apply? (5) What monthly budget, expected corpus size and workload should guide service choices? (6) What quality and latency targets should gate release?
+Open questions: validate the MCP use case and provider availability, expected corpus and workload, data region, and quality and latency release thresholds. The account model, initial format, budget and 90-day retention decision are recorded in DECISIONS.md.
+
+### T01 authentication proposal
+
+The proposed account model is multiple individually authenticated users with private owner-scoped corpora, using Supabase Auth and invitation-restricted email/password sign-in. This account model is selected; implementation and live provider validation are incomplete, and FR-01 and the two-user acceptance case remain mandatory. See [PLAN.md](PLAN.md#t01-authentication-proposal-2026-12-30) for token verification, operator authorization and deployment limitations. Other T01 decisions remain open.
+
+T01 implementation defaults and unresolved owner approvals are recorded in [DECISIONS.md](DECISIONS.md). They remain subject to verification and do not replace the acceptance criteria above.
+
+## Confirmed retention and identity update
+
+The owner confirms personal, non-commercial use, free services only, and a 90-day maximum from creation for user content, including secondary stores and user-information traces. Requested deletion must begin immediately where technically possible. Supabase Auth and Neon PostgreSQL are selected. See [DECISIONS.md](DECISIONS.md) for implementation, provider limits and unresolved enforcement gates. Earlier statements that these decisions or the retention period are undecided are superseded by this section.

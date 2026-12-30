@@ -1,6 +1,6 @@
-﻿# Engineering Tasks
+# Engineering Tasks
 
-Status: proposed; all tasks are **not started**. Dependencies are prerequisite IDs. Each task requires a focused change, reviewable tests, documentation and recorded results. Paths are intended locations, not existing artifacts.
+Status: implementation started; see current execution status below. Dependencies are prerequisite IDs. Each task requires a focused change, reviewable tests, documentation and recorded results. Paths are intended locations, not existing artifacts.
 
 | ID | Task and expected files | Depends on | Acceptance and tests |
 | --- | --- | --- | --- |
@@ -29,3 +29,22 @@ T01 → T02/T03 → T04 → T05 → T06 → T07 → T08 → T09 → T10 → T11 
 ## Test checklist and definition of done
 
 Run backend unit and integration tests, frontend checks, authorization and isolation tests, failure/recovery tests, evaluation fixtures, trace redaction checks and deployed end-to-end tests. Each task is done only when code, tests and documentation are reviewed, checks have recorded evidence, and dependencies are complete. The release is done only after all mandatory specification criteria pass; unavailable credentials or measurements remain blocked, not passed.
+
+## Current execution status (2026-12-30)
+
+- T01 **In progress**: personal/non-commercial use, 90-day retention, free-only budget, Supabase Auth and Neon PostgreSQL are selected; model availability, quotas, workflow compatibility and deployment verification remain open.
+- T02/T03 **In progress**: backend and frontend foundations exist; complete acceptance is gated by T01.
+- T04 **In progress**: Supabase sign-in UI and protected JWT routes implemented, with offline JWT and isolation tests; live Supabase sign-in, invitation settings, session behavior and live Supabase sign-in and database role-policy enforcement remain unverified; API isolation passed against a temporary Neon PostgreSQL branch.
+- T05 **In progress**: SQLAlchemy models, Alembic migration and owner-scoped APIs implemented. Neon migration and isolated API tests passed on a temporary branch, and the additive migration was applied to production. Role-policy enforcement and private storage adapters remain unverified or incomplete.
+- T06/T07 **Not started**: the document metadata endpoint does not accept uploads or create durable jobs. Do not start ingestion until T04/T05 pass their live acceptance checks.
+- T08/T10 **In progress**, isolated primitives only; no retrieval pipeline. T15 **In progress**, synthetic dataset only. Other tasks **Not started**.
+
+Retention cleanup has an independent command and retry markers, but external adapters, provider deletion verification, a reliable scheduler and observability retention are missing. The 90-day requirement is **Blocked** for production. See [IMPLEMENT.md](IMPLEMENT.md) and [VALIDATION.md](VALIDATION.md).
+
+## Hybrid retrieval prerequisite work
+
+- T04 **In progress**: local JWT and owner-isolation tests pass; live Supabase Auth and non-owner database-role behavior remain unverified.
+- T05 **In progress**: chunk persistence, ownership constraints and cascade tested on Neon; a private-storage adapter exists but has only fake-SDK tests and is not wired or live-verified.
+- T06 **In progress**: an isolated private-storage adapter exists with fake-SDK tests; upload route, durable job creation and live verification are missing. T07 **Not started**: no worker, leases or recovery.
+- T08/T09 **In progress**: chunk persistence helper plus Gemini embedding and Pinecone upsert HTTP adapters exist; adapters have mocked-only tests and are not wired to a worker. Live generation/indexing and retrieval visibility are unverified.
+- T10 **Blocked**: retrieval must wait for successful ingestion and provider prerequisites. Existing RRF is an isolated primitive; no retrieval endpoint, lexical search, reranker or context builder exists.
