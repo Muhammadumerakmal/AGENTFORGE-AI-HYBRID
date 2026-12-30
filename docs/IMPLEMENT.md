@@ -51,3 +51,18 @@ Added separate `backend/vercel.json` and `frontend/vercel.json` framework preset
 - No retrieval pipeline, endpoint, reranker, context builder, RAG quality score or LangGraph agent was created. Retrieval remains gated by the missing prerequisites.
 
 - Added `backend/app/ingestion/storage.py` using the Supabase Python SDK for private-bucket checks, bounded validated text uploads, owner-scoped keys, downloads and deletion. Two fake-SDK tests pass. No route or worker uses it, and no live bucket was accessed. The SDK was added to `backend/pyproject.toml` and `uv.lock`; configuration examples include `SUPABASE_STORAGE_SECRET` and `SUPABASE_STORAGE_BUCKET`.
+
+## Durable ingestion milestone
+
+- Added `backend/app/ingestion/jobs.py` and additive migration `0003_job_leases.py`; existing migrations and data were preserved. The primitives use PostgreSQL row locks, lease tokens, attempt counts and bounded exponential retry. They are not wired to a worker, upload route, queue, or provider adapters. Migration 0003 was tested only on isolated Neon schemas and is not applied to the production database.
+- Added standalone upload filename, MIME, UTF-8 and size validation and a configuration-only `uv run python -m app.diagnostics` command. Diagnostics reported the database configured, while Supabase Auth/storage, Gemini and Pinecone settings were missing; no provider values were printed and no live provider request was made.
+- Backend checks: `uv run pytest -q -p no:cacheprovider` ? 33 passed, 3 skipped PostgreSQL-only tests, 5 subtests passed, one Starlette deprecation warning. Each skipped test was run against the isolated Neon branch separately: 3 passed in total, exercising concurrent claims, lease expiry/fencing, retry backoff, terminal failure and per-owner idempotency constraints. Ruff lint and formatting checks passed.
+- No upload, end-to-end worker, 90-day physical-retention guarantee, deletion adapter or live Gemini/Pinecone/Supabase integration exists. Hybrid retrieval was not started.
+
+## Pinecone configuration
+
+The Pinecone API key was configured locally without committing it. A read-only index-list request succeeded and found no indexes. A compatible 768-dimensional cosine index and its host remain unconfigured; account plan confirmation is required to respect the free-only budget.
+
+A Starter-plan `agentforge-hybrid` Pinecone dense-vector index was created at 768 dimensions, cosine, AWS us-east-1. The host was stored locally; a synthetic adapter upsert, fetch and delete succeeded, with zero vectors afterward. One empty namespace remained. Supabase, Gemini and the durable ingestion pipeline are still unverified.
+
+Added an owner-namespace and document-filtered Pinecone deletion adapter. A live synthetic two-document test confirmed scoped deletion and cleaned up both test vectors. This adapter is not connected to retention cleanup; eventual consistency and racing-worker reconciliation remain outstanding. Backend checks: 34 passed, 3 PostgreSQL-only skipped, 5 subtests passed, one warning; Ruff passed.

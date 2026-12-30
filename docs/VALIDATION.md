@@ -42,3 +42,28 @@ The separate Vercel configuration files parsed as JSON and `npm run build` passe
 These latest results supersede earlier status rows where they differ. Mocked provider results are not evidence of live integration. Do not ingest real user content until retention, access isolation, and deletion across stores are verified.
 
 A private Supabase Storage adapter has two isolated fake-SDK tests; the bucket, credentials, object versioning and real upload/download/delete behavior have not been verified. The latest backend suite is 23 passed, 5 subtests passed, with one Starlette deprecation warning.
+
+## Durable ingestion milestone ? latest evidence
+
+| Check | Result | Evidence / limitation |
+| --- | --- | --- |
+| Configuration | Partial | `uv run python -m app.diagnostics` reports database configured and Supabase Auth/storage, Gemini and Pinecone settings missing; validates configuration shape only. |
+| Upload | Partial | Standalone filename/MIME/UTF-8/size tests pass; no file upload endpoint or durable submission exists. |
+| PostgreSQL job leases | Partial | Three isolated Neon tests passed for concurrent claim, lease expiry/fencing, backoff/terminal failure and owner-scoped idempotency. No enqueue integration, active worker, outbox or crash-to-completion test. Migration 0003 is not applied in production. |
+| Provider and recovery | Blocked | No live Gemini, Pinecone or Supabase Storage access; no end-to-end worker, partial-index reconciliation, or real provider failure recovery test. |
+| Deletion and retention | Blocked | External deletion adapters and deadline-aware scheduler are not connected; 90-day enforcement and deletion race safety are unproven. |
+| Backend checks | Passed for available scope | `uv run pytest -q -p no:cacheprovider`: 33 passed, 3 PostgreSQL-only skipped, 5 subtests passed, one warning. The 3 skipped cases passed separately against isolated Neon. Ruff checks passed. |
+
+The milestone acceptance criteria do not pass; retrieval and LangGraph remain unstarted. No real user data should be ingested until authorization, deletion, retention and all provider checks pass.
+
+## Pinecone credential check
+
+A read-only Pinecone index-list request returned HTTP 200 with zero indexes. The key is configured in the ignored backend environment, but no index host is configured and no upsert, retrieval, or deletion was tested. Supabase Auth/storage and Gemini settings remain missing. Index creation remains pending confirmation that the organization uses the free Starter plan.
+
+## Pinecone live index check
+
+The owner confirmed the free Starter plan. Created `agentforge-hybrid` as a 768-dimensional cosine dense-vector index in AWS us-east-1. A live synthetic vector upsert and fetch succeeded; deletion was confirmed by fetch and index statistics reported zero vectors. One empty namespace remained in index statistics. This verifies the standalone Pinecone adapter only; no Gemini embedding, Supabase upload, durable ingestion worker or real user-data deletion was tested. The backend key and index host are stored locally in ignored configuration.
+
+A second live synthetic Pinecone test upserted two vectors for separate documents in one owner namespace. Owner/document-filtered deletion removed the target while the other remained; both synthetic vectors were then removed and absence was confirmed. This tests the standalone adapter only: retention and ingestion are not wired to it, concurrent deletion races remain unverified, and no Gemini or Supabase live test occurred. After this change `uv run pytest -q -p no:cacheprovider` reported 34 passed, 3 PostgreSQL-only skipped, 5 subtests passed and one Starlette deprecation warning; Ruff lint and formatting passed.
+
+Final read-only index statistics after both synthetic tests: zero vectors, two namespaces reported. Namespaces were not deleted.

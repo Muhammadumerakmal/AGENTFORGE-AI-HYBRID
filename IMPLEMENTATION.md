@@ -1,3 +1,3 @@
 # Implementation record
 
-Authentication routes, an owner-scoped persistence schema and an incomplete retention mechanism are in progress. Chunk storage and standalone provider adapters have been added as retrieval prerequisites; durable ingestion and retrieval are not complete. See [docs/IMPLEMENT.md](docs/IMPLEMENT.md) and [docs/VALIDATION.md](docs/VALIDATION.md) for current evidence and blockers.
+The canonical task log is [docs/IMPLEMENT.md](docs/IMPLEMENT.md) and validation is in [docs/VALIDATION.md](docs/VALIDATION.md). Upload validation and isolated PostgreSQL lease primitives are in progress; no durable ingestion worker or retrieval pipeline is complete.

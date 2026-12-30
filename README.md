@@ -35,4 +35,8 @@ Set the frontend project root to `frontend` and the backend project root to `bac
 
 ## Retrieval prerequisite status
 
-Hybrid retrieval is not available yet. The backend has isolated RRF, a chunk persistence helper, and unconnected Gemini embedding/Pinecone upsert adapters. `GEMINI_API_KEY`, `PINECONE_API_KEY`, and `PINECONE_INDEX_HOST` belong only in the backend environment; creating or configuring an index and all live provider tests remain outstanding. Live private uploads, durable ingestion and retention enforcement must pass before a retrieval API can be implemented. See [validation](docs/VALIDATION.md) for tested scope.
+Hybrid retrieval is not available yet. The backend has isolated RRF, a chunk persistence helper, and unconnected Gemini embedding/Pinecone upsert adapters. `GEMINI_API_KEY`, `PINECONE_API_KEY`, and `PINECONE_INDEX_HOST` belong only in the backend environment; a synthetic Pinecone upsert/fetch/delete has passed against the configured index. Live Gemini and Supabase checks remain outstanding. Live private uploads, durable ingestion and retention enforcement must pass before a retrieval API can be implemented. See [validation](docs/VALIDATION.md) for tested scope.
+
+## Ingestion configuration check
+
+From `backend/`, `uv run python -m app.diagnostics` reports whether the required environment settings are present and checks basic URL shape; it does not connect to or validate any provider. Upload and worker execution are not implemented. The new `0003_job_leases` migration and queue primitives have been tested on an isolated Neon branch only and must not be mistaken for a deployed ingestion system. Do not start hybrid retrieval until the ingestion acceptance criteria in `docs/VALIDATION.md` pass.

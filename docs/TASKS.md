@@ -48,3 +48,14 @@ Retention cleanup has an independent command and retry markers, but external ada
 - T06 **In progress**: an isolated private-storage adapter exists with fake-SDK tests; upload route, durable job creation and live verification are missing. T07 **Not started**: no worker, leases or recovery.
 - T08/T09 **In progress**: chunk persistence helper plus Gemini embedding and Pinecone upsert HTTP adapters exist; adapters have mocked-only tests and are not wired to a worker. Live generation/indexing and retrieval visibility are unverified.
 - T10 **Blocked**: retrieval must wait for successful ingestion and provider prerequisites. Existing RRF is an isolated primitive; no retrieval endpoint, lexical search, reranker or context builder exists.
+
+## Durable ingestion milestone ? current status
+
+- T06 **In progress**: standalone filename/MIME/UTF-8/size validation exists, but no authenticated file upload, storage transaction, or durable job creation is wired.
+- T07 **In progress**: migration 0003 and PostgreSQL claim, fencing, retry and terminal-state primitives exist. Three targeted tests passed on an isolated Neon branch. No worker loop, enqueue path, external scheduling, crash reconciliation or production migration exists.
+- T08/T09 **In progress**: existing provider adapters remain unwired and have mock-only tests. No live Gemini embedding, Pinecone upsert, or Supabase upload was performed.
+- Retention/deletion **Blocked**: external cleanup adapters, race-safe coordination, scheduling and provider guarantees are incomplete. T10 hybrid retrieval remains blocked.
+
+Pinecone update: T09 remains **In progress**. A real synthetic upsert/fetch/delete passed on the configured 768-dimensional index; ingestion integration, real Gemini embeddings and deletion/recovery acceptance remain incomplete.
+
+Pinecone follow-up: scoped deletion passed a live synthetic two-document test, but T09 and retention remain **In progress** because the adapter is not wired to ingestion or cleanup and deletion races are unverified.
